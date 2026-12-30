@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChopSticks · Directed game graph</title>
+<meta name="description" content="Explore the directed graph of Chopsticks. Follow attacks and splits, inspect predecessors, and download every modulo-five move.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23182430'/%3E%3Cpath d='M6 26L18 5M13 26L26 5' stroke='%235de2c0' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192632;--light:#65717c;--line:#dce2e5;--win:#068467;--loss:#cb4a34;--draw:#5557ba;--mono:ui-monospace,'SFMono-Regular',Consolas,'Liberation Mono',monospace;--shadow:0 2px 5px #2338480a,0 1px 2px #23384808}
+body{margin:0;color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 11px;white-space:nowrap;font-weight:550;border-radius:8px}
+button:hover{background:#eef2f4}
+button:disabled{color:#aab2bb;cursor:default;background:none}
+:focus-visible{outline:3px solid #4474db;outline-offset:1px}
+svg.icon{display:block;flex:none;width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+header,.flex,.spread,.counts,.legend,.legend span,.toolbar,.top,.bottom{display:flex;align-items:center}
+.spread,.top,.bottom{justify-content:space-between}
+header{height:72px;padding:0 25px;border-bottom:1px solid var(--line);gap:14px}
+.logo{background:var(--ink);border-radius:11px;width:38px;height:38px}
+h1{font-size:23px;letter-spacing:-1.05px;line-height:1;margin:0 4px 0 -3px}
+.counts{font-size:13px;gap:14px;border-left:1px solid var(--line);padding:2px 0 2px 18px;color:var(--light)}
+.counts b{font-weight:650;color:var(--ink)}
+.actions{margin-left:auto;gap:10px;position:relative}
+.actions button{font-size:13px}
+.dark,.dark:hover,.toolbar button.active{background:var(--ink);color:white}
+.dark:hover{background:#334754}
+#exportMenu{z-index:10;position:absolute;right:0;top:calc(100% + 6px);padding:5px;border:1px solid var(--line);background:white;box-shadow:0 3px 18px #19263216;border-radius:10px}
+#exportMenu button{display:flex;justify-content:flex-start;width:100%}
+main{display:grid;height:calc(100dvh - 72px);grid-template-columns:minmax(0,1fr) 348px}
+.map{background:radial-gradient(#dae1e4 .8px,transparent .95px) center / 19px 19px,#f7f9fa;position:relative;min-width:0;overflow:hidden;min-height:375px}
+#graph{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;cursor:grab}
+#graph.dragging{cursor:grabbing}
+[data-p]{cursor:pointer}
+.top,.bottom{position:absolute;left:22px;right:22px;gap:8px;pointer-events:none}
+.top{top:20px}
+.bottom{bottom:19px}
+.top>*,.bottom>*{pointer-events:auto}
+.toolbar,.legend,.float{background:white;box-shadow:var(--shadow);border:1px solid var(--line);border-radius:10px;padding:4px;gap:3px}
+.toolbar button,.float{font-size:13px}
+.toolbar button{padding:7px 11px}
+.float{padding:9px 12px}#labels{font:600 14px var(--mono);height:39px}#labels.active{background:var(--ink);color:white}@media(max-width:570px){.float span{display:none}#labels{padding:7px;height:35px}.top>.flex{gap:4px!important}}
+.toolbar .icon{width:16px;height:16px}
+.legend{gap:15px;font-size:12px;padding:11px 14px;font-weight:550}
+.legend span{gap:6px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+.Win{--c:var(--win);--soft:#e0f6ef}
+.Loss{--c:var(--loss);--soft:#fff0ec}
+.Draw{--c:var(--draw);--soft:#eeedff}
+#zoom button{padding:7px}
+#scale{font:12px var(--mono);min-width:43px;text-align:center}
+.sep{width:1px;height:19px;background:var(--line);margin:0 3px}
+aside{background:white;border-left:1px solid var(--line);overflow:auto;min-height:0}
+.searchbar{padding:21px 20px 18px;gap:5px}
+form{flex:auto;position:relative}
+form .icon{position:absolute;left:12px;top:12px;color:#75808b}
+input[type=search]{height:41px;background:#f8fafb;border:1px solid var(--line);border-radius:9px;padding:0 24px 0 37px;font-size:13px;width:100%;min-width:0;outline-offset:0}
+input::placeholder{color:#6b7781}
+.iconbtn{padding:8px}
+#message{position:absolute;top:44px;left:0;z-index:3;background:#fff6f3;color:#90341d;border:1px solid #f4cec2;border-radius:8px;padding:8px;font-size:13px;width:100%;box-shadow:var(--shadow)}
+.position{padding:6px 24px 23px}
+small,.eyebrow{color:var(--light);font-size:11px;letter-spacing:1.2px;font-weight:650;text-transform:uppercase}
+.start{font-size:12px;gap:5px;color:#455669;padding:6px 7px;margin-right:-6px}
+.start svg.icon{width:14px;height:14px}
+.state{margin:10px 0 20px;align-items:flex-start}
+#state{font:600 43px/1 var(--mono);letter-spacing:-2px;display:flex;align-items:center;gap:13px}
+#state i{height:36px;width:2px;background:#bbc5ce}
+#state span{min-width:57px;text-align:center}
+#state em{display:block;font:12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:0;color:var(--light);margin-top:6px}
+#outcome{font-size:13px;display:flex;align-items:center;gap:7px;color:var(--c);background:var(--soft);padding:5px 11px;border-radius:20px;font-weight:600;margin-top:6px}
+.value{font-size:13px;color:var(--light)}
+.value b{font:600 14px var(--mono);color:var(--ink)}
+#status{margin:7px 0 0;font-size:12px;color:var(--light)}
+.tabs{display:flex;border-block:1px solid var(--line);padding:0 20px;gap:22px}
+.tabs button{border-radius:0;padding:13px 2px;font-size:13px;color:var(--light);position:relative}
+.tabs button.active{color:var(--ink)}
+.tabs .active:after{content:'';height:2px;background:var(--ink);position:absolute;bottom:-1px;width:100%}
+.tabs span{font:600 12px var(--mono);border-radius:5px;background:#edf1f4;padding:3px 6px}
+#moves{padding:4px 18px 12px}
+.move{display:flex;justify-content:space-between;gap:8px;font-size:13px;width:100%;padding:14px 6px;font-weight:500}
+.move+.move{border-top:1px solid #edf0f2}
+.move .icon{color:#687888;width:16px}
+.move .action{gap:10px}
+.move .symbol{display:flex;align-items:center;justify-content:center;background:#f0f4f5;border-radius:8px;height:30px;width:30px}
+.move .symbol .icon{color:#334552}
+.move .dest{gap:9px;font:600 15px var(--mono)}
+.move:hover,.move.lit{background:#f0f4f6}
+.move .dest .dot{width:8px;height:8px}
+#explain{margin:0 24px 18px;color:#576876;font-size:13px;line-height:1.6}
+.empty{color:var(--light);margin:20px 6px}
+dialog{max-width:min(510px,94vw);max-height:90dvh;border:1px solid var(--line);padding:24px 27px;border-radius:16px;color:var(--ink);line-height:1.6;box-shadow:0 18px 80px #16233130}
+dialog::backdrop{background:#14293855;backdrop-filter:blur(2px)}
+dialog h2{margin:0;font-size:21px;letter-spacing:-.5px}
+dialog p{margin:12px 0}
+dialog label{display:flex;align-items:center;border-top:1px solid var(--line);padding-top:14px;gap:8px}
+input[type=checkbox]{accent-color:var(--win);width:17px;height:17px}
+code{font:600 .98em var(--mono)}
+[hidden]{display:none!important}
+@media(max-width:1050px){main{grid-template-columns:minmax(0,1fr) 310px}.top,.bottom{left:12px;right:12px}.legend{gap:10px}.position{padding-inline:18px}.tabs{gap:14px}}
+@media(max-width:800px){
+header{height:56px;gap:9px;padding:0 13px}h1{font-size:20px}.logo{width:31px;height:31px}.counts{display:none}.actions{gap:3px}.actions button{padding:7px 9px}
+main{height:auto;display:block}.map{height:54dvh;min-height:380px}.top{top:12px}.bottom{bottom:12px}
+aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
+.position{padding:0 20px 15px}.searchbar{padding:13px 16px 7px}input[type=search]{font-size:16px}
+.state{margin:4px 0 10px}#state{font-size:34px}#state i{height:29px}
+.tabs{gap:24px}.move{padding:10px 6px}.toolbar button{padding:6px 8px;font-size:12px}
+.legend{font-size:11px;padding:10px;gap:9px}.legend span{gap:4px}
+.float{font-size:12px;padding:8px}#zoom button{padding:5px}#scale{font-size:11px;min-width:32px}
+}
+@media(max-width:450px){.float span,.actions>.dark .icon:last-child{display:none}.toolbar,.legend{gap:2px}.legend{gap:7px;padding-inline:7px}.legend .dot{width:7px;height:7px}.actions>.dark{font-size:12px}#zoom .sep{display:none}}
+@media(max-width:365px){#scale,.toolbar button .icon{display:none}}
+</style>
+</head>
+<body>
+<header>
+<svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><path d="M7 32 17 7l4 2L9 33zm7 1L28 8l4 3-16 23z" fill="#61e3c3"/><path d="m15 13 3.8 1.7m6.1-1.2 3.5 2.6" stroke="#192632" stroke-width="1.5"/></svg>
+<h1>ChopSticks</h1>
+<div class="counts" id="counts"></div>
+<div class="actions flex">
+<button id="rulesBtn" data-icon="book">Rules</button>
+<button class="dark" id="exportBtn" aria-expanded="false" data-icon="download">Export</button>
+<div id="exportMenu" hidden>
+<button id="svgBtn" data-icon="graph">Full graph · SVG</button>
+<button id="csvBtn" data-icon="download">All moves · CSV</button>
+<button id="nodesBtn" data-icon="download">Positions · CSV</button>
+</div>
+</div>
+</header>
+<main>
+<section class="map" aria-label="Interactive game graph">
+<svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Directed graph. Select a position or use Find position to navigate." role="group"></svg>
+<div class="top">
+<div class="toolbar"><button id="full" data-icon="graph">Full graph</button><button id="local" data-icon="focus">Neighborhood</button></div>
+<div class="flex" style="gap:8px"><button id="labels" title="Show all position labels" class="float" aria-label="Show all position labels" aria-pressed="false">Aa</button><button id="share" class="float" data-icon="link" title="Copy link to this position" aria-label="Copy link to this position"><span>Copy link</span></button></div>
+</div>
+<div class="bottom">
+<div class="legend"><span class="Win"><i class="dot"></i>Win</span><span class="Loss"><i class="dot"></i>Loss</span><span class="Draw"><i class="dot"></i>Draw</span></div>
+<div id="zoom" class="toolbar">
+<button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button><span id="scale">100%</span><button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button><i class="sep"></i><button id="fit" data-icon="fit" aria-label="Fit graph" title="Fit graph"></button>
+</div>
+</div>
+</section>
+<aside aria-label="Position details">
+<div class="searchbar flex"><form id="search">
+<span data-icon="search"></span><input type="search" id="query" placeholder="Find position, e.g. 13|34" aria-label="Find position" autocomplete="off" maxlength="15" spellcheck="false"><div id="message" role="alert" hidden></div>
+</form><button id="back" class="iconbtn" data-icon="back" title="Previous position" aria-label="Previous position"></button><button id="next" class="iconbtn" data-icon="next" title="Next position" aria-label="Next position"></button></div>
+<div class="position" aria-live="polite">
+<div class="spread"><span class="eyebrow">Position</span><button id="start" data-icon="reset" class="start">Start at 11|11</button></div>
+<div class="spread state"><div id="state"></div><div id="outcome"></div></div>
+<div class="spread value"><span>Grundy value</span><b id="grundy"></b></div>
+<p id="status" hidden></p>
+</div>
+<div class="tabs"><button id="out">Legal moves <span></span></button><button id="inc">Incoming <span></span></button></div>
+<div id="moves"></div>
+<p id="explain"></p>
+</aside>
+</main>
+<dialog id="rules">
+<div class="spread"><h2>Reading the graph</h2><button class="iconbtn" id="close" data-icon="close" aria-label="Close"></button></div>
+<p><b>Position.</b> In <code>13|34</code>, you have 1 and 3. Your opponent has 3 and 4. Each pair is sorted. After a move, the opponent goes on the left.</p>
+<p><b>Hit.</b> Add a live hand to an opposing live hand, modulo 5. A zero hand is out. For example, your 3 hits their 4, so 4 + 3 ≡ 2 (mod 5). The arrow goes from <code>13|34</code> to <code>23|13</code>.</p>
+<p><b>Split.</b> Redistribute your total into a different pair with 0–4 fingers per hand. You can revive a hand or move all its fingers away. Swapping hands alone is illegal.</p>
+<p><b>Outcome.</b> Losing both hands ends the game. Colors give the result for the player to move under perfect play. Infinite play is a draw. Each arrow represents one distinct successor.</p>
+<p><b>Grundy values.</b> Treat each position as a vertex of an impartial game. A finite value is its equivalent Nim heap. For a loopy value ∞{S}, S lists the finite values reachable in one move. The position wins if S contains 0 and draws otherwise.</p>
+<p><b>Explore.</b> Drag to pan, scroll or pinch to zoom. Select a node to follow its arrows. Use Aa for all labels. Neighborhood shows incoming moves on the left and outgoing moves on the right.</p>
+<label><input type="checkbox" id="extra"> Include the 3 positions unreachable from 11|11</label>
+<p id="stats"></p>
+</dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const paths={
+ graph:'M9 6h6M6.5 9l4 8m7-8-4 8M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M15 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+ download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',focus:'M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+ minus:'M5 12h14',plus:'M5 12h14M12 5v14',fit:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',back:'m15 5-7 7 7 7',next:'m9 5 7 7-7 7',
+ reset:'M3 4v6h6M3 10a9 9 0 1 1 2 8',close:'M5 5l14 14M5 19 19 5',hit:'M4 12h15m-6-6 6 6-6 6',
+ split:'M12 21v-7Q12 9 5 5m0 6V5h6m1 9q0-5 7-9m-6 0h6v6',check:'M4 12l5 5L20 6'
+};
+function icon(name){return '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>'}
+document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+const coords=[
+  -763,-112,-767,2,81,549,-671,353,-612,-399,-761,85,-213,-504,
+  136,512,-747,193,368,501,42,505,-384,-486,614,400,37,-511,
+  214,516,-540,-437,-325,513,-746,-191,-26,528,-443,-100,-463,236,
+  166,449,-517,43,456,372,530,292,518,450,25,-263,-466,469,
+  292,510,-564,141,-708,-54,-639,-213,-595,-29,86,462,-323,-342,
+  118,388,-163,-236,10,329,-289,126,593,204,-125,-315,-182,524,
+  -303,-491,244,445,-250,499,-566,-140,-651,235,-245,432,-167,148,
+  162,322,-442,-182,-37,390,286,202,41,398,332,46,-349,-93,
+  -597,322,-504,-341,-274,-123,-271,-404,-685,111,-451,-4,-231,-191,
+  36,73,-188,-426,11,189,496,-120,660,-173,573,-96,151,-501,
+  -722,-269,-482,390,-501,312,-674,-335,-606,402,-598,53,-411,67,
+  -164,446,-514,-55,412,304,61,242,36,-343,-269,356,-715,284,
+  -104,527,-570,225,-421,317,-458,-262,-328,431,-299,281,-166,229,
+  -67,186,-315,199,312,297,213,231,280,372,-86,101,-362,-13,
+  -585,-296,-376,-258,-468,125,-44,-315,-362,-173,-330,60,-104,-2,
+  -20,128,-83,-247,57,122,12,23,296,-262,6,-40,117,-365,
+  -84,454,-6,456,-240,216,234,304,-192,371,-143,309,-92,-164,
+  237,138,25,-184,379,163,461,150,685,15,421,-151,467,-364,
+  -689,25,-464,-462,-392,153,-284,-253,-524,-215,-253,41,-173,28,
+  -17,255,-85,-410,204,-239,210,-96,216,-444,184,-317,89,-449,
+  -348,353,322,437,540,372,401,87,-219,292,84,313,125,173,
+  442,19,-94,251,358,238,440,-61,437,227,343,-172,661,-91,
+  400,429,498,78,-115,382,520,-2,138,253,-66,318,258,64,
+  374,-18,266,-187,312,123,600,-20,679,97,374,-284,762,46,
+  695,312,-396,-390,444,486,618,-277,665,233,359,363,270,-340,
+  603,125,436,-230,514,212,520,-276,662,-352,757,-116,764,-36,
+  743,238,202,380,-213,-300,246,-16,113,8,-44,57,125,86,
+  362,-95,141,-166,183,51,563,-190,280,-495,560,-347,441,-472,
+  -46,-508,-537,445,-405,411,-128,-504,-392,487,-380,247,-238,-42,
+  361,-484,-6,-433,363,-397,718,-274,758,141,746,-197,527,-445
+];
+// Coordinates follow lexicographic order on sorted pairs. The graph itself
+// is constructed from the rules, independent of the drawing.
+const pairs=[], nodes=new Map(), edges=[], colors={Win:'#068467',Loss:'#cb4a34',Draw:'#5557ba'};
+for(let a=0;a<5;a++) for(let b=a;b<5;b++) pairs.push(''+a+b);
+for(const a of pairs) for(const b of pairs.slice(1)){
+  const id=a+'|'+b, i=2*nodes.size;
+  nodes.set(id,{id,a,b,x:coords[i],y:coords[i+1],out:[],inc:[]});
+}
+const sum=a=>Number(a[0])+Number(a[1]);
+const sort=a=>[...a].sort().join('');
+function connect(src,id,label,description,type){
+  if(src.out.some(e=>e.dst.id===id))return;
+  const dst=nodes.get(id), e={src,dst,label,description,type};
+  edges.push(e);src.out.push(e);dst.inc.push(e);
+}
+for(const p of nodes.values()){
+  if(p.a==='00')continue;
+  for(const i of new Set(p.a))for(const j of new Set(p.b)){
+    if(i==='0'||j==='0')continue;
+    const n=(Number(i)+Number(j))%5;
+    connect(p,sort(p.b.replace(j,n))+'|'+p.a,i+' hits '+j,j+' + '+i+' ≡ '+n+' (mod 5)','hit');
+  }
+  for(const a of pairs)if(a!==p.a&&sum(a)===sum(p.a)){
+    connect(p,p.b+'|'+a,'Split to '+a[0]+' + '+a[1],p.a[0]+' + '+p.a[1]+' → '+a[0]+' + '+a[1],'split');
+  }
+}
+const start=nodes.get('11|11'), reach=new Set([start]);
+for(const p of reach)for(const e of p.out)reach.add(e.dst);
+// Label the generalized Sprague–Grundy function in increasing finite layers.
+// Candidates without a k follower become k if every higher or unresolved
+// follower already has a reply to k. Unresolved vertices that lack a k
+// follower when this stabilizes cannot be finite.
+let unresolved=new Set(nodes.values());
+for(let k=0;unresolved.size;k++){
+  const toK=p=>p.out.some(e=>e.dst.g===k);
+  for(;;){
+    const layer=[...unresolved].filter(p=>!toK(p)&&p.out.every(({dst})=>dst.g<k||toK(dst)));
+    if(!layer.length)break;
+    for(const p of layer){p.g=k;unresolved.delete(p)}
+  }
+  unresolved=new Set([...unresolved].filter(toK));
+}
+for(const p of nodes.values()){
+  const s=[...new Set(p.out.map(e=>e.dst.g).filter(Number.isInteger))].sort((a,b)=>a-b);
+  p.result=p.g===0?'Loss':Number.isInteger(p.g)||s.includes(0)?'Win':'Draw';
+  p.value=p.g===undefined?'∞{'+s.join(',')+'}':String(p.g);
+}
+const graph=$('graph');
+let showLabels=graph.clientWidth>=940&&graph.clientHeight>=730;
+pressed('labels',showLabels);
+$('labels').onclick=()=>{showLabels=!showLabels;pressed('labels',showLabels);schedule()};
+let selected=nodes.get('13|34'),local=false,incoming=false,extra=false,active,links,hover=null,highlight=null;
+let historyList=[],step=-1,z=1,dx=0,dy=0,W=0,H=0,frame=0;
+function filterGraph(){
+  active=[...nodes.values()].filter(p=>extra||reach.has(p));
+  links=edges.filter(e=>extra||reach.has(e.src));
+  $('counts').innerHTML='<span><b>'+active.length+'</b> positions</span><span><b>'+links.length+'</b> moves</span>';
+  $('stats').textContent=active.length+' positions · '+links.length+' arrows · '+Object.keys(colors).map(c=>active.filter(p=>p.result===c).length+' '+(c==='Loss'?'losses':c.toLowerCase()+'s')).join(' · ');
+}
+function ins(){return selected.inc.filter(e=>extra||reach.has(e.src))}
+function pressed(id,on){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',on)}
+function details(){
+  const p=selected;
+  $('state').innerHTML='<span>'+p.a+'<em>To move</em></span><i></i><span>'+p.b+'<em>Opponent</em></span>';
+  $('outcome').className=p.result;
+  $('outcome').innerHTML='<i class="dot"></i>'+p.result;
+  $('grundy').textContent=p.value;
+  $('status').hidden=reach.has(p);
+  $('status').textContent='Unreachable from the opening position.';
+  $('back').disabled=step<=0;$('next').disabled=step>=historyList.length-1;
+  $('out').firstElementChild.textContent=p.out.length;
+  $('inc').firstElementChild.textContent=ins().length;
+  pressed('out',!incoming);pressed('inc',incoming);pressed('local',local);pressed('full',!local);
+  const list=incoming?ins():p.out;
+  $('moves').replaceChildren();
+  if(!list.length)$('moves').innerHTML='<p class="empty">'+(incoming?'No incoming moves in this graph.':'Game over. Both hands are out.')+'</p>';
+  for(const e of list){
+    const q=incoming?e.src:e.dst, b=document.createElement('button');
+    b.className='move';b.title=e.src.id+' → '+e.dst.id+' · '+e.description;
+    b.innerHTML='<span class="action flex"><span class="symbol">'+icon(e.type)+'</span>'+e.label+'</span><span class="dest flex '+q.result+'"><i class="dot"></i>'+q.id+icon('next')+'</span>';
+    b.onclick=()=>choose(q);
+    b.onmouseenter=b.onfocus=()=>{highlight=e;hint();schedule()};
+    b.onmouseleave=b.onblur=()=>{highlight=null;hint();schedule()};
+    b.dataset.node=q.id;$('moves').append(b);
+  }
+  hint();schedule();
+}
+function hint(){
+  $('explain').textContent=highlight?highlight.src.id+' → '+highlight.dst.id+' · '+highlight.description:
+   incoming?'Each row shows a previous position and the move that led here.':selected.out.length?'Choose a move to switch turns. The dot shows the result for the next player.':'';
+}
+function setURL(){
+  const url=new URL(location.href);
+  url.hash=selected.id.replace('|','-')+(local?'/near':'')+(extra?'/all':'');
+  window.history.replaceState(null,'',url);
+}
+function choose(p,record=true,center=false){
+  if(!p)return;
+  if(!reach.has(p)&&!extra){extra=true;$('extra').checked=true;filterGraph()}
+  if(record&&historyList[step]!==p){historyList.splice(++step);historyList.push(p)}
+  selected=p;hover=highlight=null;
+  $('query').value='';$('message').hidden=true;
+  if(local||center||z===1)resetView();
+  else if(z>1){dx=-p.x*base()*z;dy=-p.y*base()*z}
+  details();setURL();
+}
+function loadHash(){
+  const [code,...flags]=location.hash.slice(1).split('/');
+  local=flags.includes('near');extra=flags.includes('all');$('extra').checked=extra;filterGraph();
+  choose(nodes.get(code.replace('-','|').replace('%7C','|'))||nodes.get('13|34'),true,true);
+}
+window.addEventListener('hashchange',loadHash);
+$('back').onclick=()=>{if(step>0)choose(historyList[--step],false)};
+$('next').onclick=()=>{if(step<historyList.length-1)choose(historyList[++step],false)};
+$('start').onclick=()=>{incoming=false;choose(start,true,true)};
+$('extra').onchange=()=>{
+  extra=$('extra').checked;filterGraph();if(!extra&&!reach.has(selected))choose(start,true,true);
+  details();setURL();
+};
+$('query').oninput=()=>$('message').hidden=true;
+$('search').onsubmit=event=>{
+  event.preventDefault();
+  const match=$('query').value.replace(/\s/g,'').match(/^([0-4]{2})[|/:-]?([0-4]{2})$/);
+  const p=match&&nodes.get(sort(match[1])+'|'+sort(match[2]));
+  if(!p){$('message').textContent='Use two pairs from 0–4, e.g. 13|34. The opponent must have a live hand.';$('message').hidden=false;return}
+  $('query').blur();incoming=false;choose(p,true,true);
+};
+$('rulesBtn').onclick=()=>$('rules').showModal();
+$('close').onclick=()=>$('rules').close();
+$('rules').onclick=e=>{if(e.target===$('rules')&&e.clientX<$('rules').getBoundingClientRect().left)$('rules').close()};
+for(const id of ['inc','out'])$(id).onclick=()=>{incoming=id==='inc';highlight=null;details()};
+for(const id of ['local','full'])$(id).onclick=()=>{local=id==='local';resetView();details();setURL()};
+$('share').onclick=async()=>{
+  try{await navigator.clipboard.writeText(location.href);$('share').innerHTML=icon('check')+'<span>Copied</span>';
+  setTimeout(()=>$('share').innerHTML=icon('link')+'<span>Copy link</span>',1400)}
+  catch{prompt('Copy this position link',location.href)}
+};
+// Draw arrows with explicit tips on the boundary of each target. Two-way
+// edges curve on opposite sides. The overview and export use the same data.
+function base(){return Math.max(.05,Math.min((W-60)/1560,(H-164)/1070))}
+function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()})}
+function resetView(){z=1;dx=dy=0;schedule()}
+function point(p,x,y,r,w=0,h=0){return {p,x,y,r,w,h}}
+function distance(n,ux,uy){return n.w?Math.min(n.w/Math.abs(ux||.0001),n.h/Math.abs(uy||.0001)):n.r}
+const num=n=>Math.round(n*10)/10;
+function arrow(a,b,color,width,tip,curve,halo=false){
+  const x=b.x-a.x,y=b.y-a.y,L=Math.hypot(x,y);
+  if(L<=3.61)return '';
+  const u=x/L,v=y/L,cx=(a.x+b.x)/2-curve*v,cy=(a.y+b.y)/2+curve*u;
+  const size=Math.hypot(cx-a.x,cy-a.y),ux=(cx-a.x)/size,uy=(cy-a.y)/size,vx=(b.x-cx)/size,vy=(b.y-cy)/size;
+  const r=distance(a,ux,uy)+1,s=distance(b,vx,vy)+1.6;
+  if(L<=r+s+1)return arrow(point(a.p,a.x,a.y,0),point(b.p,b.x,b.y,0),color,width,tip,0,halo);
+  const tx=b.x-s*vx,ty=b.y-s*vy;
+  tip=Math.min(tip,(L-r-s)*.52);
+  const hx=tx-vx*tip,hy=ty-vy*tip;
+  const line='M'+num(a.x+ux*r)+' '+num(a.y+uy*r)+' Q'+num(cx)+' '+num(cy)+' '+num(hx+vx*.8)+' '+num(hy+vy*.8);
+  return (halo?'<path d="'+line+'" fill="none" stroke="#f7f9fa" stroke-width="'+(width+3)+'"/>':'')+
+    '<path d="'+line+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/><path fill="'+color+'" d="M'+num(tx)+' '+num(ty)+' L'+num(hx+vy*tip*.47)+' '+num(hy-vx*tip*.47)+' '+num(hx-vy*tip*.47)+' '+num(hy+vx*tip*.47)+'Z"/>';
+}
+function glyph(n,current=false,bold=false){
+  const {x,y,p,r,w,h}=n, c=colors[p.result];
+  const open='<g data-p="'+p.id+'" transform="translate('+num(x)+' '+num(y)+')"><title>'+p.id+' · '+p.result+' · G = '+p.value+'</title>';
+  if(!w)return open+'<circle r="'+(r+3)+'" fill="white" fill-opacity="0" pointer-events="all"/><circle r="'+r+'" stroke="white" stroke-width="1.4" fill="'+c+'"/></g>';
+  const bg=current?'#192632':bold?'#ffffff':{Win:'#e4f7f0',Draw:'#f0efff',Loss:'#fff0eb'}[p.result];
+  const rect=' x="'+(-w)+'" y="'+(-h)+'" width="'+(w*2)+'" height="'+(h*2)+'" rx="'+Math.min(8,h*.5)+'"';
+  return open+(bold?'<rect '+rect+' fill="none" stroke="#f7f9fa" stroke-width="6"/>':'')+
+   '<rect '+rect+' fill="'+bg+'" stroke="'+(current?'#192632':c)+'" stroke-width="'+(bold?1.9:1.15)+'"/>'+
+   '<text x="0" y="'+num(h*.29)+'" text-anchor="middle" font-family="monospace" font-weight="600" font-size="'+num(h*.88)+'" fill="'+(current?'white':c)+'">'+p.id+'</text></g>';
+}
+function draw(){
+  if(!W||!H)return;
+  const pts=new Map(), specials=new Map(), p=selected, narrow=W<540;
+  $('labels').hidden=local;
+  const f=base()*z, labelled=showLabels||f>=1.05, r=Math.min(10,Math.max(2.8,10*f));
+  const around=incoming?ins():p.out;
+  const focus=new Set(local?[...ins(),...p.out]:around);
+  const X=W/2+dx,Y=H/2+dy;
+  const label=(q,x,y,big=false)=>{
+    const h=(big?18:15)*(narrow?.81:1)*(local?Math.min(z,1.35):labelled?Math.min(1,f*1.13):1);
+    return point(q,x,y,0,2.04*h,h);
+  };
+  if(local){
+    pts.set(p,label(p,X,Y,true));
+    const side=(list,sign)=>{
+      const span=Math.min(H-202,(list.length-1)*78)*z;
+      list.forEach((e,i)=>{
+        const q=sign<0?e.src:e.dst;
+        const a=label(q,X+sign*Math.min(295,W*.34)*z,Y+(i/Math.max(1,list.length-1)-.5)*span);
+        pts.set(q,a);
+      });
+    };
+    side(ins(),-1);side(p.out,1);
+  }else{
+    for(const q of active){
+      const a=point(q,X+q.x*f,Y+q.y*f,r);
+      if(labelled){a.w=Math.min(29,29*f);a.h=Math.min(14,15*f)}
+      pts.set(q,a);
+    }
+  }
+  const tiny=!local&&f<.35;
+  const main=pts.get(p);
+  const minGap=local?Infinity:Math.min(...[...focus].map(e=>{
+    const pt=pts.get(e.src===p?e.dst:e.src);
+    return Math.hypot(pt.x-main.x,pt.y-main.y);
+  }));
+  specials.set(p,tiny||minGap<52&&!labelled?main:label(p,main.x,main.y,true));
+  for(const e of focus){
+    const q=e.src===p?e.dst:e.src, a=pts.get(q);
+    const candidate=label(q,a.x,a.y);
+    const overlaps=[...specials.values()].some(n=>Math.abs(n.x-a.x)<n.w+candidate.w+12&&Math.abs(n.y-a.y)<n.h+candidate.h+12);
+    specials.set(q,local||tiny||overlaps?a:candidate);
+  }
+  const out=[], pop=[];
+  if(local)for(const [s,txt] of [[-1,'INCOMING'],[1,'OUTGOING']]){
+    out.push('<text text-anchor="middle" font-family="Arial,sans-serif" font-size="'+(narrow?10:11)+'" font-weight="bold" letter-spacing="1" fill="#65717c" x="'+(X+s*Math.min(295,W*.34)*z)+'" y="'+(Y-(H-150)*z/2)+'">'+txt+'</text>');
+  }
+  const visible=(a,b)=>!(Math.max(a.x,b.x)<-100||Math.max(a.y,b.y)<-100||Math.min(a.x,b.x)>W+100||Math.min(a.y,b.y)>H+100);
+  if(!local){
+    out.push('<g opacity="'+(labelled?.82:.64)+'">');
+    for(const e of links){
+      if(focus.has(e))continue;
+      const a=pts.get(e.src),b=pts.get(e.dst);
+      if(!visible(a,b))continue;
+      const h=hover&&(e.src===hover||e.dst===hover);
+      const bend=Math.min(27,Math.hypot(b.x-a.x,b.y-a.y)*.08);
+      (h?pop:out).push(arrow(a,b,h?'#384d62':'#91a1b1',h?1.5:labelled?1.05:.78,h?7:labelled?6:4.4,bend));
+    }
+    out.push('</g>',...pop);
+    for(const [q,a] of pts)if(!specials.has(q)&&visible(a,a))out.push(glyph(a));
+  }
+  for(const e of focus){
+    const a=specials.get(e.src),b=specials.get(e.dst),lit=e===highlight||e.src===hover||e.dst===hover;
+    const col=lit?'#0067dc':highlight?'#a6b3bf':local&&e.dst===p?'#74859a':'#22394d';
+    out.push(arrow(a,b,col,lit?2.9:local?1.9:tiny?1.2:2,lit?10:tiny?5:8,local?0:Math.min(9,Math.hypot(b.x-a.x,b.y-a.y)*.09),!tiny));
+  }
+  for(const [q,a] of specials)if(q!==p)out.push(glyph(a,false,true));
+  if(!local&&specials.get(p)===main)out.push('<circle cx="'+main.x+'" cy="'+main.y+'" r="'+(r+4)+'" fill="none" stroke="#192632" stroke-width="2"/>');
+  out.push(glyph(specials.get(p),true,true));
+  if(hover&&pts.has(hover)&&(!specials.has(hover)||tiny||!specials.get(hover).w)){
+    const a=pts.get(hover);
+    out.push('<g pointer-events="none">'+glyph(label(hover,Math.min(W-32,Math.max(32,a.x)),a.y<60?a.y+32:a.y-32),false,true)+'</g>');
+  }
+  graph.innerHTML=out.join('');
+  $('scale').textContent=Math.round(100*z)+'%';
+  $('minus').disabled=z<=1;$('plus').disabled=z>=8;
+}
+function zoomTo(next,x=W/2,y=H/2){
+  const nz=Math.min(8,Math.max(1,next));
+  dx=x-W/2-(x-W/2-dx)*nz/z;dy=y-H/2-(y-H/2-dy)*nz/z;z=nz;
+  if(z===1)resetView();else schedule();
+}
+$('minus').onclick=()=>zoomTo(z/1.5);$('plus').onclick=()=>zoomTo(z*1.5);$('fit').onclick=resetView;
+function xy(e){const {left,top}=graph.getBoundingClientRect();return [e.clientX-left,e.clientY-top]}
+function target(e){return nodes.get(e.target.closest('[data-p]')?.dataset.p)||null}
+graph.addEventListener('wheel',e=>{
+  e.preventDefault();zoomTo(z*Math.exp(-Math.sign(e.deltaY)*Math.min(.24,Math.abs(e.deltaY)*.003)),...xy(e))
+},{passive:false});
+const pointers=new Map();
+let down=null,moved=false;
+function separation(){const [a,b]=[...pointers.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])}
+function setHover(q){
+  if(q===hover)return;
+  hover=q;
+  for(const b of $('moves').children)b.classList.toggle('lit',!!q&&b.dataset.node===q.id);
+  schedule();
+}
+graph.onpointerdown=e=>{
+  if(e.button!==0)return;
+  pointers.set(e.pointerId,xy(e));graph.setPointerCapture(e.pointerId);
+  down=target(e);moved=pointers.size>1;setHover(null)
+};
+graph.onpointermove=e=>{
+  const prev=pointers.get(e.pointerId);
+  if(!prev){if(e.pointerType==='mouse')setHover(target(e));return}
+  const [x,y]=xy(e);
+  if(!moved&&Math.hypot(x-prev[0],y-prev[1])<4)return;
+  moved=true;graph.classList.add('dragging');
+  const dist=pointers.size===2?separation():0;
+  pointers.set(e.pointerId,[x,y]);
+  if(dist){
+    const [a,b]=[...pointers.values()];
+    zoomTo(z*separation()/dist,(a[0]+b[0])/2,(a[1]+b[1])/2);
+  }else{dx+=x-prev[0];dy+=y-prev[1];schedule()}
+};
+graph.onpointerup=graph.onpointercancel=e=>{
+  if(!pointers.delete(e.pointerId))return;
+  if(!pointers.size){
+    graph.classList.remove('dragging');
+    if(!moved&&down&&e.type==='pointerup')choose(down);
+  }
+};
+graph.onpointerleave=()=>setHover(null);
+new ResizeObserver(()=>{
+  W=graph.clientWidth;H=graph.clientHeight;resetView();
+}).observe(graph);
+function download(name,content,mime){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type:mime}));a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function menu(open){$('exportMenu').hidden=!open;$('exportBtn').setAttribute('aria-expanded',open)}
+$('exportBtn').onclick=()=>menu($('exportMenu').hidden);
+document.addEventListener('click',e=>{if(!e.target.closest('#exportBtn'))menu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu(false);$('message').hidden=true}});
+function csv(name,rows){
+  const body=rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');
+  download(name,'\uFEFF'+body+'\r\n','text/csv;charset=utf-8')
+}
+$('csvBtn').onclick=()=>csv('ChopSticks-moves.csv',[['Source','Move','Destination','Calculation'],...links.map(e=>[e.src.id,e.label,e.dst.id,e.description])]);
+$('nodesBtn').onclick=()=>csv('ChopSticks-positions.csv',[['Position','Reachable','Outcome','Generalized Grundy value','Outdegree','Indegree'],...active.map(p=>[p.id,reach.has(p),p.result,p.value,p.out.length,p.inc.filter(e=>extra||reach.has(e.src)).length])]);
+$('svgBtn').onclick=()=>{
+  const pts=new Map(active.map(p=>[p,point(p,p.x*2,p.y*2,0,33,16)]));
+  const parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1640 -1170 3280 2280" width="3280" height="2280"><rect x="-1640" y="-1170" width="3280" height="2280" fill="white"/><g font-family="sans-serif" font-size="26" font-weight="bold"><text x="-1580" y="-1090" fill="#192632">ChopSticks · Modulo 5 · '+active.length+' positions · '+links.length+' moves</text><text x="1100" y="-1090" fill="'+colors.Win+'">Win</text><text x="1250" y="-1090" fill="'+colors.Loss+'">Loss</text><text x="1400" y="-1090" fill="'+colors.Draw+'">Draw</text></g>'];
+  for(const e of links)parts.push('<g><title>'+e.src.id+' → '+e.dst.id+' · '+e.label+'</title>'+arrow(pts.get(e.src),pts.get(e.dst),'#8494a3',1.25,9,25)+'</g>');
+  for(const a of pts.values())parts.push(glyph(a));
+  download('ChopSticks.svg',parts.join('')+'</svg>','image/svg+xml');
+};
+loadHash();
+</script>
+</body>
+</html>

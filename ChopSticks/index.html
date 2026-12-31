@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ChopSticks · Directed game graph</title>
-<meta name="description" content="Explore the directed graph of Chopsticks. Follow attacks and splits, inspect predecessors, and download every modulo-five move.">
+<meta name="description" content="Explore the directed graph of Chopsticks. Follow hits and self-hits, inspect predecessors, and download every modulo-five move.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23182430'/%3E%3Cpath d='M6 26L18 5M13 26L26 5' stroke='%235de2c0' stroke-width='3'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -111,6 +111,15 @@ aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
 }
 @media(max-width:450px){.float span,.actions>.dark .icon:last-child{display:none}.toolbar,.legend{gap:2px}.legend{gap:7px;padding-inline:7px}.legend .dot{width:7px;height:7px}.actions>.dark{font-size:12px}#zoom .sep{display:none}}
 @media(max-width:365px){#scale,.toolbar button .icon{display:none}}
+.legend{gap:12px}.legend i{box-shadow:0 0 0 1px #14293826}.ramp{width:30px;height:9px;border-radius:3px;background:linear-gradient(90deg,#900c20,#ea595e,#ffbbb3)}
+.value+.value{margin-top:6px}.value b{font-size:13px}.position{padding-bottom:16px}
+.finish,.finish .symbol{background:#d6ffe4;color:#075e2a}.finish{margin:6px 0;border:1px solid #5cde8a;padding:9px 8px;border-radius:8px}.finish .symbol{background:#32f573}
+#status{color:#954d02}.options{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--light);font-size:13px;margin-top:14px}
+#mode{max-width:72%;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;font-size:13px;color:var(--ink)}
+#rules .jump{display:inline;font:600 14px var(--mono);padding:2px 5px;background:#fff5e7;border:1px dashed #aa5700;color:#713b00}
+#rules .jump:hover{background:#ffe4bd}
+@media(max-width:560px){.legend{padding:7px;gap:8px;font-size:10px}.legend span{gap:3px}.ramp{width:17px}#zoom button{padding:4px}#scale,#zoom .sep{display:none}.bottom{gap:3px;left:8px;right:8px}}
+@media(max-width:370px){.legend{display:grid;grid-template-columns:auto auto;padding:5px 9px;gap:2px 12px}#zoom button .icon{display:block}}
 </style>
 </head>
 <body>
@@ -136,7 +145,7 @@ aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
 <div class="flex" style="gap:8px"><button id="labels" title="Show all position labels" class="float" aria-label="Show all position labels" aria-pressed="false">Aa</button><button id="share" class="float" data-icon="link" title="Copy link to this position" aria-label="Copy link to this position"><span>Copy link</span></button></div>
 </div>
 <div class="bottom">
-<div class="legend"><span class="Win"><i class="dot"></i>Win</span><span class="Loss"><i class="dot"></i>Loss</span><span class="Draw"><i class="dot"></i>Draw</span></div>
+<div class="legend" id="legend"></div>
 <div id="zoom" class="toolbar">
 <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button><span id="scale">100%</span><button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button><i class="sep"></i><button id="fit" data-icon="fit" aria-label="Fit graph" title="Fit graph"></button>
 </div>
@@ -150,6 +159,9 @@ aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
 <div class="spread"><span class="eyebrow">Position</span><button id="start" data-icon="reset" class="start">Start at 11|11</button></div>
 <div class="spread state"><div id="state"></div><div id="outcome"></div></div>
 <div class="spread value"><span>Grundy value</span><b id="grundy"></b></div>
+<div class="spread value" id="remaining" hidden><span>Your moves before loss</span><b id="remainingCount"></b></div>
+<div class="spread value"><span>Perfect play</span><b id="distance"></b></div>
+<label class="options">Color by <select id="mode"><option value="nim">Grundy value</option><option value="layers">Moves to loss</option></select></label>
 <p id="status" hidden></p>
 </div>
 <div class="tabs"><button id="out">Legal moves <span></span></button><button id="inc">Incoming <span></span></button></div>
@@ -161,11 +173,14 @@ aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
 <div class="spread"><h2>Reading the graph</h2><button class="iconbtn" id="close" data-icon="close" aria-label="Close"></button></div>
 <p><b>Position.</b> In <code>13|34</code>, you have 1 and 3. Your opponent has 3 and 4. Each pair is sorted. After a move, the opponent goes on the left.</p>
 <p><b>Hit.</b> Add a live hand to an opposing live hand, modulo 5. A zero hand is out. For example, your 3 hits their 4, so 4 + 3 ≡ 2 (mod 5). The arrow goes from <code>13|34</code> to <code>23|13</code>.</p>
-<p><b>Split.</b> Redistribute your total into a different pair with 0–4 fingers per hand. You can revive a hand or move all its fingers away. Swapping hands alone is illegal.</p>
-<p><b>Outcome.</b> Losing both hands ends the game. Colors give the result for the player to move under perfect play. Infinite play is a draw. Each arrow represents one distinct successor.</p>
-<p><b>Grundy values.</b> Treat each position as a vertex of an impartial game. A finite value is its equivalent Nim heap. For a loopy value ∞{S}, S lists the finite values reachable in one move. The position wins if S contains 0 and draws otherwise.</p>
+<p><b>Self-hit.</b> Move one or more fingers from one hand to the other. Subtract that amount from the source and add it modulo 5 to the receiver, which can be zero. Your sorted pair must change and cannot become <code>00</code>. From <code>44|33</code>, moving 1 gives <code>33|03</code> and moving 2 gives <code>33|12</code>. Moving 3 or 4 repeats a destination.</p>
+<p><b>Bright green.</b> A hit can eliminate the opponent’s last hand. The winning hit is listed in the sidebar. The game ends immediately, so there is no <code>00</code> vertex or arrow to one.</p>
+<p><b>Grundy colors.</b> Select Grundy value in the position panel. Slate represents 0. Deep red represents 1, with lighter reds for higher finite values. Only 0 and 1 occur here. Violet represents a loopy value ∞{S}, where S lists the finite values available in one move. These positions win if S contains 0 and draw otherwise. A winning hit counts as a move to value 0.</p>
+<p><b>Moves to loss.</b> Red counts your own remaining turns if you are losing. Deep red gives you one move before your opponent wins. Lighter reds give you 2 through 12 moves, or 4 through 24 turns counting both players. Teal wins take more than one move. Violet positions draw. The winner plays as quickly as possible and the loser delays.</p>
+<p><b>Connectivity.</b> Ignoring arrow directions gives one connected component. You can reach 194 of 196 positions from <code>11|11</code>. The two exceptions have dashed outlines. No arrow enters <button class="jump" id="orphan">44|44</button>, and that is the only position leading to <button class="jump" id="bridge">34|44</button>. These buttons jump to each position.</p>
+<p>The 193 positions in the main strongly connected component can all reach one another. <code>01|04</code> is reachable but only has a winning hit, so it has no return path.</p>
 <p><b>Explore.</b> Drag to pan, scroll or pinch to zoom. Select a node to follow its arrows. Use Aa for all labels. Neighborhood shows incoming moves on the left and outgoing moves on the right.</p>
-<label><input type="checkbox" id="extra"> Include the 3 positions unreachable from 11|11</label>
+<label><input type="checkbox" id="extra"> Show both unreachable positions</label>
 <p id="stats"></p>
 </dialog>
 <script>
@@ -185,8 +200,6 @@ function icon(name){return '<svg class="icon" aria-hidden="true" viewBox="0 0 24
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
 // The opening 11|11 is anchored at (0,0), with its two successors on either side.
 const coords=[
-  -763,-112,-767,2,82,520,-671,330,-612,-399,-761,79,-213,-504,
-  128,476,-747,180,373,469,44,472,-385,-486,614,374,37,-511,
   210,485,-540,-437,-324,486,-746,-191,-25,501,-443,-100,-463,221,
   164,419,-517,40,456,348,530,273,518,421,25,-263,-470,439,
   292,477,-564,132,-708,-54,-639,-213,-595,-29,82,425,-323,-342,
@@ -218,13 +231,13 @@ const coords=[
 ];
 // Coordinates follow lexicographic order on sorted pairs. The graph itself
 // is constructed from the rules, independent of the drawing.
-const pairs=[], nodes=new Map(), edges=[], colors={Win:'#068467',Loss:'#cb4a34',Draw:'#5557ba'};
-for(let a=0;a<5;a++) for(let b=a;b<5;b++) pairs.push(''+a+b);
-for(const a of pairs) for(const b of pairs.slice(1)){
+// The terminal win is an option of value zero, never a vertex on the board.
+const pairs=[], nodes=new Map(), edges=[];
+for(let a=0;a<5;a++)for(let b=a;b<5;b++)if(a+b>0)pairs.push(''+a+b);
+for(const a of pairs)for(const b of pairs){
   const id=a+'|'+b, i=2*nodes.size;
-  nodes.set(id,{id,a,b,x:coords[i],y:coords[i+1],out:[],inc:[]});
+  nodes.set(id,{id,a,b,x:coords[i],y:coords[i+1],out:[],inc:[],finish:null});
 }
-const sum=a=>Number(a[0])+Number(a[1]);
 const sort=a=>[...a].sort().join('');
 function connect(src,id,label,description,type){
   if(src.out.some(e=>e.dst.id===id))return;
@@ -232,25 +245,45 @@ function connect(src,id,label,description,type){
   edges.push(e);src.out.push(e);dst.inc.push(e);
 }
 for(const p of nodes.values()){
-  if(p.a==='00')continue;
   for(const i of new Set(p.a))for(const j of new Set(p.b)){
     if(i==='0'||j==='0')continue;
     const n=(Number(i)+Number(j))%5;
-    connect(p,sort(p.b.replace(j,n))+'|'+p.a,i+' hits '+j,j+' + '+i+' ≡ '+n+' (mod 5)','hit');
+    const target=sort(p.b.replace(j,n));
+    const label=i+' hits '+j, description=j+' + '+i+' ≡ '+n+' (mod 5)';
+    if(target==='00')p.finish={label,description};
+    else connect(p,target+'|'+p.a,label,description,'hit');
   }
-  for(const a of pairs)if(a!==p.a&&sum(a)===sum(p.a)){
-    connect(p,p.b+'|'+a,'Split to '+a[0]+' + '+a[1],p.a[0]+' + '+p.a[1]+' → '+a[0]+' + '+a[1],'split');
+  // Move k fingers off one hand. Only the receiving hand rolls over.
+  // Try small k first, so equivalent transfers keep the shortest description.
+  for(let k=1;k<=4;k++)for(const side of [0,1]){
+    const from=Number(p.a[side]), to=Number(p.a[1-side]);
+    if(k>from)continue;
+    const left=from-k, right=(to+k)%5, pair=sort(''+left+right);
+    if(pair==='00'||pair===p.a)continue;
+    connect(p,p.b+'|'+pair,'Self-hit with '+k,
+      from+' − '+k+' = '+left+', '+to+' + '+k+' ≡ '+right+' (mod 5)','split');
   }
 }
 const start=nodes.get('11|11'), reach=new Set([start]);
 for(const p of reach)for(const e of p.out)reach.add(e.dst);
-// Label the generalized Sprague–Grundy function in increasing finite layers.
-// Candidates without a k follower become k if every higher or unresolved
-// follower already has a reply to k. Unresolved vertices that lack a k
-// follower when this stabilizes cannot be finite.
-let unresolved=new Set(nodes.values());
+const all=[...nodes.values()];
+// Retrograde analysis. A winner minimizes the length of the game, and
+// the losing player delays as long as possible. Unresolved states draw.
+for(const p of all)if(p.finish){p.result='Win';p.plies=1}
+for(let n=2;;n++){
+  const win=n%2===1;
+  const layer=all.filter(p=>!p.result&&(win?
+    p.out.some(e=>e.dst.result==='Loss'&&e.dst.plies===n-1):
+    p.out.every(e=>e.dst.result==='Win')));
+  if(!layer.length)break;
+  for(const p of layer){p.result=win?'Win':'Loss';p.plies=n}
+}
+for(const p of all)if(!p.result)p.result='Draw';
+// Generalized Grundy values on the loopy impartial graph. At level k an
+// unresolved option is safe only if it already has a reply of value k.
+let unresolved=new Set(all);
 for(let k=0;unresolved.size;k++){
-  const toK=p=>p.out.some(e=>e.dst.g===k);
+  const toK=p=>(k===0&&!!p.finish)||p.out.some(e=>e.dst.g===k);
   for(;;){
     const layer=[...unresolved].filter(p=>!toK(p)&&p.out.every(({dst})=>dst.g<k||toK(dst)));
     if(!layer.length)break;
@@ -258,22 +291,48 @@ for(let k=0;unresolved.size;k++){
   }
   unresolved=new Set([...unresolved].filter(toK));
 }
-for(const p of nodes.values()){
-  const s=[...new Set(p.out.map(e=>e.dst.g).filter(Number.isInteger))].sort((a,b)=>a-b);
-  p.result=p.g===0?'Loss':Number.isInteger(p.g)||s.includes(0)?'Win':'Draw';
-  p.value=p.g===undefined?'∞{'+s.join(',')+'}':String(p.g);
+for(const p of all){
+  const values=new Set(p.out.map(e=>e.dst.g).filter(Number.isInteger));
+  if(p.finish)values.add(0);
+  p.value=p.g===undefined?'∞{'+[...values].sort((a,b)=>a-b).join(',')+'}':String(p.g);
+}
+// Keep immediate wins distinct in both color schemes.
+const bright='#32f573', zero='#475569', loopy='#7171c4', later='#138473';
+const reds=['#900c20','#a61629','#b91e31','#ca2c3a','#d43c46','#df4a51','#ea595e','#f26a6a','#f87d79','#fa918b','#fba79f','#ffbbb3'];
+function red(k){return reds[Math.min(k,reds.length)-1]}
+let mode='layers';
+function color(p){
+  if(p.finish)return bright;
+  if(mode==='layers'){
+    if(p.result==='Loss')return red(p.plies/2);
+    return p.result==='Win'?later:loopy;
+  }
+  return p.g===0?zero:p.g===undefined?loopy:red(p.g);
+}
+function key(){
+  return [['Win in 1',bright],...(mode==='layers'?
+    [['Win later',later],['Loss in 1–12',reds[0]],['Draw',loopy]]:
+    [['G = 0',zero],['G = 1',red(1)],['∞{S}',loopy]])];
+}
+function showKey(){
+  $('mode').value=mode;
+  $('legend').innerHTML=key().map(([name,c])=>{
+    const swatch=name==='Loss in 1–12'?'class="ramp"':'class="dot" style="--c:'+c+'"';
+    return '<span><i '+swatch+'></i>'+name+'</span>';
+  }).join('');
 }
 const graph=$('graph');
 let showLabels=graph.clientWidth>=940&&graph.clientHeight>=730;
 pressed('labels',showLabels);
 $('labels').onclick=()=>{showLabels=!showLabels;pressed('labels',showLabels);schedule()};
-let selected=start,local=false,incoming=false,extra=false,active,links,hover=null,highlight=null;
+let selected=start,local=false,incoming=false,extra=true,active,links,hover=null,highlight=null;
 let historyList=[],step=-1,z=1,dx=0,dy=0,W=0,H=0,frame=0;
 function filterGraph(){
   active=[...nodes.values()].filter(p=>extra||reach.has(p));
   links=edges.filter(e=>extra||reach.has(e.src));
-  $('counts').innerHTML='<span><b>'+active.length+'</b> positions</span><span><b>'+links.length+'</b> moves</span>';
-  $('stats').textContent=active.length+' positions · '+links.length+' arrows · '+Object.keys(colors).map(c=>active.filter(p=>p.result===c).length+' '+(c==='Loss'?'losses':c.toLowerCase()+'s')).join(' · ');
+  showKey();
+  $('counts').innerHTML='<span><b>'+active.length+'</b> positions</span><span><b>'+links.length+'</b> arrows</span>';
+  $('stats').textContent=active.length+' positions · '+links.length+' arrows · '+['Win','Loss','Draw'].map(c=>active.filter(p=>p.result===c).length+' '+(c==='Loss'?'losses':c.toLowerCase()+'s')).join(' · ');
 }
 function ins(){return selected.inc.filter(e=>extra||reach.has(e.src))}
 function pressed(id,on){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',on)}
@@ -281,21 +340,31 @@ function details(){
   const p=selected;
   $('state').innerHTML='<span>'+p.a+'<em>To move</em></span><i></i><span>'+p.b+'<em>Opponent</em></span>';
   $('outcome').className=p.result;
-  $('outcome').innerHTML='<i class="dot"></i>'+p.result;
+  $('outcome').innerHTML='<i class="dot" style="--c:'+color(p)+'"></i>'+(p.finish?'Win in 1':p.result);
   $('grundy').textContent=p.value;
+  $('distance').textContent=p.plies?p.plies+(p.plies===1?' turn total':' turns total'):'Draw';
+  $('remaining').hidden=p.result!=='Loss';
+  $('remainingCount').textContent=p.result==='Loss'?p.plies/2:'';
   $('status').hidden=reach.has(p);
-  $('status').textContent='Unreachable from the opening position.';
+  $('status').textContent=p.id==='44|44'?'Unreachable from 11|11. No move enters this position.':'Unreachable from 11|11. Its only predecessor is 44|44.';
   $('back').disabled=step<=0;$('next').disabled=step>=historyList.length-1;
-  $('out').firstElementChild.textContent=p.out.length;
+  $('out').firstElementChild.textContent=p.out.length+Number(!!p.finish);
   $('inc').firstElementChild.textContent=ins().length;
   pressed('out',!incoming);pressed('inc',incoming);pressed('local',local);pressed('full',!local);
   const list=incoming?ins():p.out;
   $('moves').replaceChildren();
-  if(!list.length)$('moves').innerHTML='<p class="empty">'+(incoming?'No incoming moves in this graph.':'Game over. Both hands are out.')+'</p>';
+  if(!incoming&&p.finish){
+    const b=document.createElement('div');
+    b.className='move finish';
+    b.innerHTML='<span class="action flex"><span class="symbol">'+icon('check')+'</span>'+p.finish.label+'</span><strong>Win now</strong>';
+    b.title=p.finish.description+' · The opponent loses their last hand.';
+    $('moves').append(b);
+  }
+  if(incoming&&!list.length)$('moves').innerHTML='<p class="empty">No incoming moves in this graph.</p>';
   for(const e of list){
     const q=incoming?e.src:e.dst, b=document.createElement('button');
     b.className='move';b.title=e.src.id+' → '+e.dst.id+' · '+e.description;
-    b.innerHTML='<span class="action flex"><span class="symbol">'+icon(e.type)+'</span>'+e.label+'</span><span class="dest flex '+q.result+'"><i class="dot"></i>'+q.id+icon('next')+'</span>';
+    b.innerHTML='<span class="action flex"><span class="symbol">'+icon(e.type)+'</span>'+e.label+'</span><span class="dest flex"><i class="dot" style="--c:'+color(q)+'"></i>'+q.id+icon('next')+'</span>';
     b.onclick=()=>choose(q);
     b.onmouseenter=b.onfocus=()=>{highlight=e;hint();schedule()};
     b.onmouseleave=b.onblur=()=>{highlight=null;hint();schedule()};
@@ -305,11 +374,13 @@ function details(){
 }
 function hint(){
   $('explain').textContent=highlight?highlight.src.id+' → '+highlight.dst.id+' · '+highlight.description:
-   incoming?'Each row shows a previous position and the move that led here.':selected.out.length?'Choose a move to switch turns. The dot shows the result for the next player.':'';
+   incoming?'Each row shows a previous position and the move that led here.':selected.finish?
+   selected.finish.label+' knocks out the last opposing hand. The game ends with that hit.':
+   'Choose a move to switch turns. Each distinct destination appears once.';
 }
 function setURL(){
   const url=new URL(location.href);
-  url.hash=selected.id.replace('|','-')+(local?'/near':'')+(extra?'/all':'');
+  url.hash=selected.id.replace('|','-')+(local?'/near':'')+(extra?'':'/reachable')+(mode==='nim'?'/nim':'');
   window.history.replaceState(null,'',url);
 }
 function choose(p,record=true,center=false){
@@ -324,13 +395,18 @@ function choose(p,record=true,center=false){
 }
 function loadHash(){
   const [code,...flags]=location.hash.slice(1).split('/');
-  local=flags.includes('near');extra=flags.includes('all');$('extra').checked=extra;filterGraph();
+  local=flags.includes('near');extra=!flags.includes('reachable');
+  mode=flags.includes('nim')?'nim':'layers';$('extra').checked=extra;filterGraph();
   choose(nodes.get(code.replace('-','|').replace('%7C','|'))||start,true,true);
 }
 window.addEventListener('hashchange',loadHash);
 $('back').onclick=()=>{if(step>0)choose(historyList[--step],false)};
 $('next').onclick=()=>{if(step<historyList.length-1)choose(historyList[++step],false)};
 $('start').onclick=()=>{incoming=false;choose(start,true,true)};
+$('mode').onchange=()=>{mode=$('mode').value;showKey();details();setURL()};
+for(const [button,id] of [['orphan','44|44'],['bridge','34|44']]){
+  $(button).onclick=()=>{$('rules').close();incoming=false;choose(nodes.get(id),true,true)};
+}
 $('extra').onchange=()=>{
   extra=$('extra').checked;filterGraph();if(!extra&&!reach.has(selected))choose(start,true,true);
   details();setURL();
@@ -340,7 +416,7 @@ $('search').onsubmit=event=>{
   event.preventDefault();
   const match=$('query').value.replace(/\s/g,'').match(/^([0-4]{2})[|/:-]?([0-4]{2})$/);
   const p=match&&nodes.get(sort(match[1])+'|'+sort(match[2]));
-  if(!p){$('message').textContent='Use two pairs from 0–4, e.g. 13|34. The opponent must have a live hand.';$('message').hidden=false;return}
+  if(!p){$('message').textContent='Use two pairs from 0–4, e.g. 13|34. Both players must have a live hand.';$('message').hidden=false;return}
   $('query').blur();incoming=false;choose(p,true,true);
 };
 $('rulesBtn').onclick=()=>$('rules').showModal();
@@ -376,14 +452,20 @@ function arrow(a,b,color,width,tip,curve,halo=false){
     '<path d="'+line+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/><path fill="'+color+'" d="M'+num(tx)+' '+num(ty)+' L'+num(hx+vy*tip*.47)+' '+num(hy-vx*tip*.47)+' '+num(hx-vy*tip*.47)+' '+num(hy+vx*tip*.47)+'Z"/>';
 }
 function glyph(n,current=false,bold=false){
-  const {x,y,p,r,w,h}=n, c=colors[p.result];
-  const open='<g data-p="'+p.id+'" transform="translate('+num(x)+' '+num(y)+')"><title>'+p.id+' · '+p.result+' · G = '+p.value+'</title>';
-  if(!w)return open+'<circle r="'+(r+3)+'" fill="white" fill-opacity="0" pointer-events="all"/><circle r="'+r+'" stroke="white" stroke-width="1.4" fill="'+c+'"/></g>';
-  const bg=current?'#192632':bold?'#ffffff':{Win:'#e4f7f0',Draw:'#f0efff',Loss:'#fff0eb'}[p.result];
+  const {x,y,p,r,w,h}=n, c=color(p), outside=!reach.has(p);
+  const open='<g data-p="'+p.id+'" transform="translate('+num(x)+' '+num(y)+')"><title>'+p.id+' · '+(p.finish?'Win in 1':p.result==='Loss'?'Loss in '+p.plies/2+' of your moves ('+p.plies+' turns total)':p.result)+' · G = '+p.value+(outside?' · Unreachable from 11|11':'')+'</title>';
+  const edge=outside?'#aa5700':current?'#15202a':p.finish?'#078640':'#ffffff';
+  const dash=outside?' stroke-dasharray="4 2"':'';
+  if(!w)return open+'<circle r="'+(r+3)+'" fill="white" fill-opacity="0" pointer-events="all"/>'+
+    (outside?'<circle r="'+(r+3)+'" fill="white" stroke="#aa5700" stroke-width="2" stroke-dasharray="4 2"/>':'')+
+    '<circle r="'+r+'" stroke="'+edge+'" stroke-width="'+(current?2:1.2)+'" fill="'+c+'"/></g>';
+  const strong=p.finish||(mode==='layers'?p.result!=='Draw':p.g>0);
+  const bg=strong?c:c===zero?'#e7ecf1':'#edeeff';
+  const fg=strong?(p.finish?'#07381b':p.result==='Loss'&&p.plies>=14?'#410c0c':'#ffffff'):c===zero?'#304050':'#43459a';
   const rect=' x="'+(-w)+'" y="'+(-h)+'" width="'+(w*2)+'" height="'+(h*2)+'" rx="'+Math.min(8,h*.5)+'"';
-  return open+(bold?'<rect '+rect+' fill="none" stroke="#f7f9fa" stroke-width="6"/>':'')+
-   '<rect '+rect+' fill="'+bg+'" stroke="'+(current?'#192632':c)+'" stroke-width="'+(bold?1.9:1.15)+'"/>'+
-   '<text x="0" y="'+num(h*.29)+'" text-anchor="middle" font-family="monospace" font-weight="600" font-size="'+num(h*.88)+'" fill="'+(current?'white':c)+'">'+p.id+'</text></g>';
+  return open+(bold||outside?'<rect '+rect+' fill="none" stroke="#f7f9fa" stroke-width="6"/>':'')+
+   '<rect '+rect+' fill="'+bg+'" stroke="'+(current||outside||p.finish?edge:c)+'" stroke-width="'+(current?2.8:outside?2.4:bold?1.9:1.15)+'"'+dash+'/>'+
+   '<text x="0" y="'+num(h*.29)+'" text-anchor="middle" font-family="monospace" font-weight="600" font-size="'+num(h*.88)+'" fill="'+fg+'">'+p.id+'</text></g>';
 }
 function draw(){
   if(!W||!H)return;
@@ -457,7 +539,7 @@ function draw(){
     out.push(arrow(a,b,col,lit?2.9:local?1.9:tiny?1.2:2,lit?10:tiny?5:8,local?0:Math.min(9,Math.hypot(b.x-a.x,b.y-a.y)*.09),!tiny));
   }
   for(const [q,a] of specials)if(q!==p)out.push(glyph(a,false,true));
-  if(!local&&specials.get(p)===main)out.push('<circle cx="'+main.x+'" cy="'+main.y+'" r="'+(r+4)+'" fill="none" stroke="#192632" stroke-width="2"/>');
+  if(!local&&specials.get(p)===main&&!main.w)out.push('<circle cx="'+main.x+'" cy="'+main.y+'" r="'+(r+4)+'" fill="none" stroke="#192632" stroke-width="2"/>');
   out.push(glyph(specials.get(p),true,true));
   if(hover&&pts.has(hover)&&(!specials.has(hover)||tiny||!specials.get(hover).w)){
     const a=pts.get(hover);
@@ -529,13 +611,22 @@ function csv(name,rows){
   const body=rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');
   download(name,'\uFEFF'+body+'\r\n','text/csv;charset=utf-8')
 }
-$('csvBtn').onclick=()=>csv('ChopSticks-moves.csv',[['Source','Move','Destination','Calculation'],...links.map(e=>[e.src.id,e.label,e.dst.id,e.description])]);
-$('nodesBtn').onclick=()=>csv('ChopSticks-positions.csv',[['Position','Reachable','Outcome','Generalized Grundy value','Outdegree','Indegree'],...active.map(p=>[p.id,reach.has(p),p.result,p.value,p.out.length,p.inc.filter(e=>extra||reach.has(e.src)).length])]);
+$('csvBtn').onclick=()=>csv('ChopSticks-moves.csv',[['Source','Move','Destination','Calculation'],
+  ...links.map(e=>[e.src.id,e.label,e.dst.id,e.description]),
+  ...active.filter(p=>p.finish).map(p=>[p.id,p.finish.label,'WIN',p.finish.description])]);
+$('nodesBtn').onclick=()=>csv('ChopSticks-positions.csv',[['Position','Reachable','Outcome','Generalized Grundy value','Winning hit','Total turns under perfect play','Moves by loser before defeat','Outdegree','Indegree'],
+  ...active.map(p=>[p.id,reach.has(p),p.result,p.value,p.finish?.label||'',p.plies||'',p.result==='Loss'?p.plies/2:'',p.out.length,p.inc.filter(e=>extra||reach.has(e.src)).length])]);
 $('svgBtn').onclick=()=>{
   const pts=new Map(active.map(p=>[p,point(p,p.x*2,p.y*2,0,33,16)]));
-  const parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1640 -1170 3280 2280" width="3280" height="2280"><rect x="-1640" y="-1170" width="3280" height="2280" fill="white"/><g font-family="sans-serif" font-size="26" font-weight="bold"><text x="-1580" y="-1090" fill="#192632">ChopSticks · Modulo 5 · '+active.length+' positions · '+links.length+' moves</text><text x="1100" y="-1090" fill="'+colors.Win+'">Win</text><text x="1250" y="-1090" fill="'+colors.Loss+'">Loss</text><text x="1400" y="-1090" fill="'+colors.Draw+'">Draw</text></g>'];
+  const parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1640 -1170 3280 2280" width="3280" height="2280"><rect x="-1640" y="-1170" width="3280" height="2280" fill="white"/><g font-family="sans-serif" font-size="26" font-weight="bold" fill="#192632"><text x="-1580" y="-1090">ChopSticks · Modulo 5 · '+active.length+' positions · '+links.length+' arrows</text>'];
+  if(extra)parts.push('<text x="-565" y="-1090" fill="#954d02">Dashed outline · unreachable from 11|11</text>');
+  key().forEach(([label,c],i)=>{
+    const swatch=label.startsWith('Loss in')?reds.map((r,j)=>'<rect x="'+(j*6-12)+'" y="-9" width="6" height="18" fill="'+r+'"/>').join(''):'<circle r="12" fill="'+c+'"/>';
+    parts.push('<g transform="translate('+(370+i*305)+' -1100)">'+swatch+'<text x="'+(label.startsWith('Loss in')?72:22)+'" y="10">'+label+'</text></g>');
+  });
+  parts.push('</g>');
   for(const e of links)parts.push('<g><title>'+e.src.id+' → '+e.dst.id+' · '+e.label+'</title>'+arrow(pts.get(e.src),pts.get(e.dst),'#8494a3',1.25,9,25)+'</g>');
-  for(const a of pts.values())parts.push(glyph(a));
+  for(const a of pts.values())parts.push(glyph(a,a.p===start));
   download('ChopSticks.svg',parts.join('')+'</svg>','image/svg+xml');
 };
 loadHash();

@@ -157,16 +157,21 @@ aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
 </form><button id="back" class="iconbtn" data-icon="back" title="Previous position" aria-label="Previous position"></button><button id="next" class="iconbtn" data-icon="next" title="Next position" aria-label="Next position"></button></div>
 <div class="position" aria-live="polite">
 <div class="spread"><span class="eyebrow">Position</span><button id="start" data-icon="reset" class="start">Start at 11|11</button></div>
+<p class="empty" id="noSelection" hidden>Select a position on the graph or search for one above.</p>
+<div id="positionDetails">
 <div class="spread state"><div id="state"></div><div id="outcome"></div></div>
 <div class="spread value"><span>Grundy value</span><b id="grundy"></b></div>
 <div class="spread value" id="remaining" hidden><span>Your moves before loss</span><b id="remainingCount"></b></div>
 <div class="spread value"><span>Perfect play</span><b id="distance"></b></div>
+</div>
 <label class="options">Color by <select id="mode"><option value="nim">Grundy value</option><option value="layers">Moves to loss</option></select></label>
 <p id="status" hidden></p>
 </div>
+<div id="movePanel">
 <div class="tabs"><button id="out">Legal moves <span></span></button><button id="inc">Incoming <span></span></button></div>
 <div id="moves"></div>
 <p id="explain"></p>
+</div>
 </aside>
 </main>
 <dialog id="rules">
@@ -179,7 +184,7 @@ aside{border-left:none;border-top:1px solid var(--line);overflow:visible}
 <p><b>Moves to loss.</b> Red counts your own remaining turns if you are losing. Deep red gives you one move before your opponent wins. Lighter reds give you 2 through 12 moves, or 4 through 24 turns counting both players. Teal wins take more than one move. Violet positions draw. The winner plays as quickly as possible and the loser delays.</p>
 <p><b>Connectivity.</b> Ignoring arrow directions gives one connected component. You can reach 194 of 196 positions from <code>11|11</code>. The two exceptions have dashed outlines. No arrow enters <button class="jump" id="orphan">44|44</button>, and that is the only position leading to <button class="jump" id="bridge">34|44</button>. These buttons jump to each position.</p>
 <p>The 193 positions in the main strongly connected component can all reach one another. <code>01|04</code> is reachable but only has a winning hit, so it has no return path.</p>
-<p><b>Explore.</b> Drag to pan, scroll or pinch to zoom. Select a node to follow its arrows. Use Aa for all labels. Neighborhood shows incoming moves on the left and outgoing moves on the right.</p>
+<p><b>Explore.</b> Drag to pan, scroll or pinch to zoom. Select a node to follow its arrows. Click empty space or press Escape to clear the selection. Use Aa for all labels. Neighborhood shows incoming moves on the left and outgoing moves on the right.</p>
 <label><input type="checkbox" id="extra"> Show both unreachable positions</label>
 <p id="stats"></p>
 </dialog>
@@ -338,6 +343,18 @@ function ins(){return selected.inc.filter(e=>extra||reach.has(e.src))}
 function pressed(id,on){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',on)}
 function details(){
   const p=selected;
+  $('back').disabled=step<=0;$('next').disabled=step>=historyList.length-1;
+  $('positionDetails').hidden=$('movePanel').hidden=!p;
+  $('status').hidden=true;
+  $('noSelection').hidden=!!p;
+  $('local').disabled=!p;
+  pressed('local',local);pressed('full',!local);
+  if(!p){
+    $('moves').replaceChildren();
+    $('explain').textContent='';
+    schedule();
+    return;
+  }
   $('state').innerHTML='<span>'+p.a+'<em>To move</em></span><i></i><span>'+p.b+'<em>Opponent</em></span>';
   $('outcome').className=p.result;
   $('outcome').innerHTML='<i class="dot" style="--c:'+color(p)+'"></i>'+(p.finish?'Win in 1':p.result);
@@ -347,10 +364,9 @@ function details(){
   $('remainingCount').textContent=p.result==='Loss'?p.plies/2:'';
   $('status').hidden=reach.has(p);
   $('status').textContent=p.id==='44|44'?'Unreachable from 11|11. No move enters this position.':'Unreachable from 11|11. Its only predecessor is 44|44.';
-  $('back').disabled=step<=0;$('next').disabled=step>=historyList.length-1;
   $('out').firstElementChild.textContent=p.out.length+Number(!!p.finish);
   $('inc').firstElementChild.textContent=ins().length;
-  pressed('out',!incoming);pressed('inc',incoming);pressed('local',local);pressed('full',!local);
+  pressed('out',!incoming);pressed('inc',incoming);
   const list=incoming?ins():p.out;
   $('moves').replaceChildren();
   if(!incoming&&p.finish){
@@ -373,6 +389,7 @@ function details(){
   hint();schedule();
 }
 function hint(){
+  if(!selected)return;
   $('explain').textContent=highlight?highlight.src.id+' → '+highlight.dst.id+' · '+highlight.description:
    incoming?'Each row shows a previous position and the move that led here.':selected.finish?
    selected.finish.label+' knocks out the last opposing hand. The game ends with that hit.':
@@ -380,16 +397,18 @@ function hint(){
 }
 function setURL(){
   const url=new URL(location.href);
-  url.hash=selected.id.replace('|','-')+(local?'/near':'')+(extra?'':'/reachable')+(mode==='nim'?'/nim':'');
+  url.hash=(selected?selected.id.replace('|','-'):'overview')+(local?'/near':'')+(extra?'':'/reachable')+(mode==='nim'?'/nim':'');
   window.history.replaceState(null,'',url);
 }
 function choose(p,record=true,center=false){
-  if(!p)return;
-  if(!reach.has(p)&&!extra){extra=true;$('extra').checked=true;filterGraph()}
+  if(p&&!reach.has(p)&&!extra){extra=true;$('extra').checked=true;filterGraph()}
   if(record&&historyList[step]!==p){historyList.splice(++step);historyList.push(p)}
   selected=p;hover=highlight=null;
   $('query').value='';$('message').hidden=true;
-  if(local||center||z===1)resetView();
+  if(!p){
+    if(local||center)resetView();
+    local=false;incoming=false;
+  }else if(local||center||z===1)resetView();
   else if(z>1){dx=-p.x*base()*z;dy=-p.y*base()*z}
   details();setURL();
 }
@@ -397,7 +416,7 @@ function loadHash(){
   const [code,...flags]=location.hash.slice(1).split('/');
   local=flags.includes('near');extra=!flags.includes('reachable');
   mode=flags.includes('nim')?'nim':'layers';$('extra').checked=extra;filterGraph();
-  choose(nodes.get(code.replace('-','|').replace('%7C','|'))||start,true,true);
+  choose(code==='overview'?null:nodes.get(code.replace('-','|').replace('%7C','|'))||start,true,true);
 }
 window.addEventListener('hashchange',loadHash);
 $('back').onclick=()=>{if(step>0)choose(historyList[--step],false)};
@@ -408,7 +427,7 @@ for(const [button,id] of [['orphan','44|44'],['bridge','34|44']]){
   $(button).onclick=()=>{$('rules').close();incoming=false;choose(nodes.get(id),true,true)};
 }
 $('extra').onchange=()=>{
-  extra=$('extra').checked;filterGraph();if(!extra&&!reach.has(selected))choose(start,true,true);
+  extra=$('extra').checked;filterGraph();if(selected&&!extra&&!reach.has(selected))choose(start,true,true);
   details();setURL();
 };
 $('query').oninput=()=>$('message').hidden=true;
@@ -472,7 +491,7 @@ function draw(){
   const pts=new Map(), specials=new Map(), p=selected, narrow=W<540;
   $('labels').hidden=local;
   const f=base()*z, labelled=showLabels||f>=1.05, r=Math.min(10,Math.max(2.8,10*f));
-  const around=incoming?ins():p.out;
+  const around=!p?[]:incoming?ins():p.out;
   const focus=new Set(local?[...ins(),...p.out]:around);
   const X=W/2+dx,Y=H/2+dy;
   const label=(q,x,y,big=false)=>{
@@ -499,15 +518,17 @@ function draw(){
   }
   const tiny=!local&&f<.35;
   const main=pts.get(p);
-  const minGap=local?Infinity:Math.min(...[...focus].map(e=>{
-    const pt=pts.get(e.src===p?e.dst:e.src);
-    return Math.hypot(pt.x-main.x,pt.y-main.y);
-  }));
-  if(tiny&&p===start){
-    const h=Math.min(12,60*f);
-    specials.set(p,point(p,main.x,main.y,0,2.04*h,h));
-  }else{
-    specials.set(p,tiny||minGap<52&&!labelled?main:label(p,main.x,main.y,true));
+  if(p){
+    const minGap=local?Infinity:Math.min(...[...focus].map(e=>{
+      const pt=pts.get(e.src===p?e.dst:e.src);
+      return Math.hypot(pt.x-main.x,pt.y-main.y);
+    }));
+    if(tiny&&p===start){
+      const h=Math.min(12,60*f);
+      specials.set(p,point(p,main.x,main.y,0,2.04*h,h));
+    }else{
+      specials.set(p,tiny||minGap<52&&!labelled?main:label(p,main.x,main.y,true));
+    }
   }
   for(const e of focus){
     const q=e.src===p?e.dst:e.src, a=pts.get(q);
@@ -539,8 +560,8 @@ function draw(){
     out.push(arrow(a,b,col,lit?2.9:local?1.9:tiny?1.2:2,lit?10:tiny?5:8,local?0:Math.min(9,Math.hypot(b.x-a.x,b.y-a.y)*.09),!tiny));
   }
   for(const [q,a] of specials)if(q!==p)out.push(glyph(a,false,true));
-  if(!local&&specials.get(p)===main&&!main.w)out.push('<circle cx="'+main.x+'" cy="'+main.y+'" r="'+(r+4)+'" fill="none" stroke="#192632" stroke-width="2"/>');
-  out.push(glyph(specials.get(p),true,true));
+  if(p&&!local&&specials.get(p)===main&&!main.w)out.push('<circle cx="'+main.x+'" cy="'+main.y+'" r="'+(r+4)+'" fill="none" stroke="#192632" stroke-width="2"/>');
+  if(p)out.push(glyph(specials.get(p),true,true));
   if(hover&&pts.has(hover)&&(!specials.has(hover)||tiny||!specials.get(hover).w)){
     const a=pts.get(hover);
     out.push('<g pointer-events="none">'+glyph(label(hover,Math.min(W-32,Math.max(32,a.x)),a.y<60?a.y+32:a.y-32),false,true)+'</g>');
@@ -591,7 +612,7 @@ graph.onpointerup=graph.onpointercancel=e=>{
   if(!pointers.delete(e.pointerId))return;
   if(!pointers.size){
     graph.classList.remove('dragging');
-    if(!moved&&down&&e.type==='pointerup')choose(down);
+    if(!moved&&e.type==='pointerup')choose(down);
   }
 };
 graph.onpointerleave=()=>setHover(null);
@@ -606,7 +627,12 @@ function download(name,content,mime){
 function menu(open){$('exportMenu').hidden=!open;$('exportBtn').setAttribute('aria-expanded',open)}
 $('exportBtn').onclick=()=>menu($('exportMenu').hidden);
 document.addEventListener('click',e=>{if(!e.target.closest('#exportBtn'))menu(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu(false);$('message').hidden=true}});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||$('rules').open)return;
+  if(!$('exportMenu').hidden){menu(false);return}
+  $('message').hidden=true;
+  if(e.target!==$('query')&&e.target!==$('mode')&&selected)choose(null);
+});
 function csv(name,rows){
   const body=rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');
   download(name,'\uFEFF'+body+'\r\n','text/csv;charset=utf-8')
@@ -626,7 +652,7 @@ $('svgBtn').onclick=()=>{
   });
   parts.push('</g>');
   for(const e of links)parts.push('<g><title>'+e.src.id+' → '+e.dst.id+' · '+e.label+'</title>'+arrow(pts.get(e.src),pts.get(e.dst),'#8494a3',1.25,9,25)+'</g>');
-  for(const a of pts.values())parts.push(glyph(a,a.p===start));
+  for(const a of pts.values())parts.push(glyph(a,a.p===selected));
   download('ChopSticks.svg',parts.join('')+'</svg>','image/svg+xml');
 };
 loadHash();
